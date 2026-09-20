@@ -8,6 +8,6 @@
   "language": "javascript",
   "lang": "es",
   "icon": "https://archiviumbar.com/wp-content/uploads/2025/02/adsasda.png",
-  "manifestURI": "https://raw.githubusercontent.com/FalexDev-1/Seanime-Manga-Extensions/main/manifest.json",
-  "payloadURI": "https://raw.githubusercontent.com/FalexDev-1/Seanime-Manga-Extensions/main/provider.js"
+  "manifestURI": "https://raw.githubusercontent.com/FalexDev-1/Seanime-Manga-Extensions/main/archiviumbar/manifest.json",
+  "payloadURI": "https://raw.githubusercontent.com/FalexDev-1/Seanime-Manga-Extensions/main/archiviumbar/provider.js"
 }
