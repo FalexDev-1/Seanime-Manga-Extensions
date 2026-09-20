@@ -1,0 +1,13 @@
+{
+  "id": "archiviumbar",
+  "name": "BarManga",
+  "description": "BarManga - Large Manhua & manhwa source with frequent updates.",
+  "version": "1.0.0",
+  "author": "FalexDev-1",
+  "type": "manga-provider",
+  "language": "javascript",
+  "lang": "es",
+  "icon": "https://archiviumbar.com/wp-content/uploads/2025/02/adsasda.png",
+  "manifestURI": "https://raw.githubusercontent.com/FalexDev-1/Seanime-Manga-Extensions/main/manifest.json",
+  "payloadURI": "https://raw.githubusercontent.com/FalexDev-1/Seanime-Manga-Extensions/main/provider.js"
+}
