@@ -1,0 +1,14 @@
+{
+  "id": "manhwaweb",
+  "name": "ManhwaWeb",
+  "version": "1.0.0",
+  "manifestURI": "",
+  "language": "typescript",
+  "type": "manga-provider",
+  "description": "Spanish manhwa, manga and manhua from manhwaweb.com.",
+  "author": "you",
+  "icon": "https://manhwaweb.com/favicon.ico",
+  "website": "https://manhwaweb.com",
+  "lang": "es",
+  "payloadURI": "https://raw.githubusercontent.com/<your-user>/<your-repo>/main/manhwaweb.ts"
+}
