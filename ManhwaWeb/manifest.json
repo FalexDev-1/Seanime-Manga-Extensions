@@ -2,7 +2,7 @@
   "id": "manhwaweb",
   "name": "ManhwaWeb",
   "version": "1.0.0",
-  "manifestURI": "https://raw.githubusercontent.com/FalexDev-1/Seanime-Manga-Extensions/blob/main/ManhwaWeb/manifest.json",
+  "manifestURI": "https://raw.githubusercontent.com/FalexDev-1/Seanime-Manga-Extensions/main/ManhwaWeb/manifest.json",
   "language": "typescript",
   "type": "manga-provider",
   "description": "Spanish manhwa, manga and manhua from manhwaweb.com.",
@@ -10,5 +10,5 @@
   "icon": "https://manhwaweb.com/favicon.ico",
   "website": "https://manhwaweb.com",
   "lang": "es",
-  "payloadURI": "https://raw.githubusercontent.com/FalexDev-1/Seanime-Manga-Extensions/blob/main/ManhwaWeb/manhwaweb.ts"
+  "payloadURI": "https://raw.githubusercontent.com/FalexDev-1/Seanime-Manga-Extensions/main/ManhwaWeb/manhwaweb.ts"
 }
