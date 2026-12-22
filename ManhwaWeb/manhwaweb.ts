@@ -146,6 +146,32 @@ class Provider {
                 }))
             }
         }
+
+        // Fallback (also fixes stale cached chapter ids): reload the series, find the chapter
+        // by its number and use the link the site really gives.
+        if (m) {
+            const mangaId = m[1], num = Number(m[2])
+            const details = await this.getJson<MWDetailsResponse>(`${this.api}/manhwa/see/${encodeURIComponent(mangaId)}`)
+            const found = (details?.chapters ?? []).find(c => Number(c.chapter) === num)
+            console.log(`[ManhwaWeb] fallback for ${chapterId}: chapter object = ${JSON.stringify(found)}`)
+            if (!found) {
+                console.log(`[ManhwaWeb] sample chapters = ${JSON.stringify((details?.chapters ?? []).slice(0, 2))}`)
+            }
+            const ids: string[] = []
+            const link = typeof found?.link === "string" ? found.link : ""
+            if (link) {
+                const clean = link.split(/[?#]/)[0].replace(/\/+$/, "")
+                ids.push(decodeURIComponent(clean.split("/").pop() ?? ""))
+                ids.push(clean.replace(/^https?:\/\/[^/]+/, "").replace(/^\/?(leer|chapter|chapters|see)\//, ""))
+            }
+            for (const id of Array.from(new Set(ids.filter(x => x && !candidates.includes(x))))) {
+                const data = await this.getJson<MWChapterResponse>(`${this.api}/chapters/see/${encodeURIComponent(id)}`)
+                const images = (data?.chapter?.img ?? []).filter(u => typeof u === "string" && u.length > 0)
+                if (images.length > 0) {
+                    return images.map((url, index) => ({ url, index, headers: { "Referer": `${this.site}/` } }))
+                }
+            }
+        }
         return []
     }
 
