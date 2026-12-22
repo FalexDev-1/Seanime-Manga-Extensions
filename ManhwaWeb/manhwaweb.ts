@@ -12,7 +12,7 @@
  *
  * IDs used by this extension:
  *   manga id   = "<mangaSlug>"                    e.g. "el-maquina-91604803820"
- *   chapter id = "<mangaSlug>-<chapterNumber>"    e.g. "el-maquina-91604803820-12"
+ *   chapter id = "<mangaSlug>-<chapterNumber>_<version>"  e.g. "el-maquina-91604803820-12_01" (from versions[0].link)
  */
 class Provider {
     private api = "https://api.manhwaweb.com"
@@ -92,15 +92,15 @@ class Provider {
             const numStr = this.formatNumber(num)
             if (byNumber.has(numStr)) continue // keep first occurrence, drop duplicates
 
-            // Use whatever the API gives as the chapter link: the last path segment is the chapter slug.
-            let chapterId = `${mangaId}-${numStr}`
-            if (typeof ch.link === "string" && ch.link.trim().length > 0) {
-                const seg = ch.link.split(/[?#]/)[0].replace(/\/+$/, "").split("/").pop()
-                if (seg) chapterId = decodeURIComponent(seg)
+            // The API now returns { chapter, img: [], versions: [{ link, joint, create }] }.
+            // The chapter slug is the last part of the version link, e.g. "<manga>-28_01".
+            const version = this.pickVersion(ch)
+            let chapterId = `${mangaId}-${numStr}_01`
+            if (version?.link) {
+                const seg = this.slugFromLink(version.link)
+                if (seg) chapterId = seg
             }
-            if (byNumber.size === 0) {
-                console.log(`[ManhwaWeb] first chapter raw link="${ch.link}" -> id="${chapterId}"`)
-            }
+            const created = version?.create ?? ch.create
 
             byNumber.set(numStr, {
                 _num: num,
@@ -110,7 +110,7 @@ class Provider {
                 chapter: numStr,
                 index: 0,
                 language: "es",
-                updatedAt: ch.create ? this.toIsoDate(ch.create) : undefined,
+                updatedAt: created ? this.toIsoDate(created) : undefined,
             })
         }
 
@@ -125,54 +125,37 @@ class Provider {
     // ------------------------------------------------------------------- pages
 
     async findChapterPages(chapterId: string): Promise<ChapterPage[]> {
-        // Try the id as-is first, then a few variants in case the slug format differs.
-        const candidates = [chapterId]
-        const m = chapterId.match(/^(.*?)-?(\d+(?:\.\d+)?)$/)
-        if (m) {
-            const base = m[1], num = m[2]
-            candidates.push(`${base.replace(/-_/g, "_")}-${num}`)
-            candidates.push(`${base.replace(/-_/g, "-")}-${num}`)
-            candidates.push(`${base.replace(/-?_\d+$/, "")}-${num}`)
-        }
+        const candidates: string[] = [chapterId]
+        // Old cached ids look like "<manga>-28" (no version suffix): add "_01".
+        if (!/_\d+$/.test(chapterId)) candidates.push(`${chapterId}_01`)
 
-        for (const id of Array.from(new Set(candidates))) {
-            const data = await this.getJson<MWChapterResponse>(`${this.api}/chapters/see/${encodeURIComponent(id)}`)
-            const images = (data?.chapter?.img ?? []).filter(u => typeof u === "string" && u.length > 0)
-            if (images.length > 0) {
-                return images.map((url, index) => ({
-                    url,
-                    index,
-                    headers: { "Referer": `${this.site}/` },
-                }))
-            }
-        }
-
-        // Fallback (also fixes stale cached chapter ids): reload the series, find the chapter
-        // by its number and use the link the site really gives.
-        if (m) {
-            const mangaId = m[1], num = Number(m[2])
-            const details = await this.getJson<MWDetailsResponse>(`${this.api}/manhwa/see/${encodeURIComponent(mangaId)}`)
-            const found = (details?.chapters ?? []).find(c => Number(c.chapter) === num)
-            console.log(`[ManhwaWeb] fallback for ${chapterId}: chapter object = ${JSON.stringify(found)}`)
-            if (!found) {
-                console.log(`[ManhwaWeb] sample chapters = ${JSON.stringify((details?.chapters ?? []).slice(0, 2))}`)
-            }
-            const ids: string[] = []
-            const link = typeof found?.link === "string" ? found.link : ""
-            if (link) {
-                const clean = link.split(/[?#]/)[0].replace(/\/+$/, "")
-                ids.push(decodeURIComponent(clean.split("/").pop() ?? ""))
-                ids.push(clean.replace(/^https?:\/\/[^/]+/, "").replace(/^\/?(leer|chapter|chapters|see)\//, ""))
-            }
-            for (const id of Array.from(new Set(ids.filter(x => x && !candidates.includes(x))))) {
+        const tryIds = async (ids: string[]): Promise<ChapterPage[]> => {
+            for (const id of Array.from(new Set(ids))) {
                 const data = await this.getJson<MWChapterResponse>(`${this.api}/chapters/see/${encodeURIComponent(id)}`)
                 const images = (data?.chapter?.img ?? []).filter(u => typeof u === "string" && u.length > 0)
                 if (images.length > 0) {
                     return images.map((url, index) => ({ url, index, headers: { "Referer": `${this.site}/` } }))
                 }
             }
+            return []
         }
-        return []
+
+        let pages = await tryIds(candidates)
+        if (pages.length > 0) return pages
+
+        // Fallback: reload the series, find the chapter by number and try every version link.
+        const m = chapterId.match(/^(.*?)-(\d+(?:\.\d+)?)(?:_\d+)?$/)
+        if (m) {
+            const mangaId = m[1], num = Number(m[2])
+            const details = await this.getJson<MWDetailsResponse>(`${this.api}/manhwa/see/${encodeURIComponent(mangaId)}`)
+            const found = (details?.chapters ?? []).find(c => Number(c.chapter) === num)
+            console.log(`[ManhwaWeb] fallback for ${chapterId}: ${JSON.stringify(found)}`)
+            const ids = (found?.versions ?? [])
+                .map(v => (v.link ? this.slugFromLink(v.link) : ""))
+                .filter(x => x && !candidates.includes(x))
+            pages = await tryIds(ids)
+        }
+        return pages
     }
 
     // ----------------------------------------------------------------- helpers
@@ -196,6 +179,19 @@ class Provider {
             console.log(`[ManhwaWeb] request failed for ${url}: ${e}`)
             return null
         }
+    }
+
+    private pickVersion(ch: MWChapter): MWVersion | undefined {
+        const vs = (ch.versions ?? []).filter(v => v && typeof v.link === "string" && v.link.length > 0)
+        if (vs.length > 0) return vs[0]
+        if (typeof ch.link === "string" && ch.link.length > 0) return { link: ch.link, create: ch.create }
+        return undefined
+    }
+
+    // "https://manhwaweb.com/leer/<slug>?x" -> "<slug>"
+    private slugFromLink(link: string): string {
+        const seg = link.split(/[?#]/)[0].replace(/\/+$/, "").split("/").pop() ?? ""
+        try { return decodeURIComponent(seg) } catch { return seg }
     }
 
     // 12 -> "12", 12.5 -> "12.5"
@@ -227,10 +223,18 @@ interface MWLibraryResponse {
     next?: boolean
 }
 
-interface MWChapter {
-    chapter?: number | string
+interface MWVersion {
     link?: string
     create?: number | string
+    joint?: { _id?: number | string; tipo?: string; name?: string }[]
+}
+
+interface MWChapter {
+    chapter?: number | string
+    link?: string // legacy shape
+    create?: number | string // legacy shape
+    versions?: MWVersion[]
+    img?: string[]
 }
 
 interface MWDetailsResponse {
