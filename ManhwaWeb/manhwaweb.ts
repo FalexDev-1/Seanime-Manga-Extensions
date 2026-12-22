@@ -92,11 +92,14 @@ class Provider {
             const numStr = this.formatNumber(num)
             if (byNumber.has(numStr)) continue // keep first occurrence, drop duplicates
 
-            // Prefer the slug from the link the API gives us ("https://manhwaweb.com/leer/<slug>").
+            // Use whatever the API gives as the chapter link: the last path segment is the chapter slug.
             let chapterId = `${mangaId}-${numStr}`
-            if (ch.link && ch.link.includes("/leer/")) {
-                const fromLink = ch.link.split("/leer/")[1]?.split(/[?#]/)[0]?.replace(/\/+$/, "")
-                if (fromLink) chapterId = fromLink
+            if (typeof ch.link === "string" && ch.link.trim().length > 0) {
+                const seg = ch.link.split(/[?#]/)[0].replace(/\/+$/, "").split("/").pop()
+                if (seg) chapterId = decodeURIComponent(seg)
+            }
+            if (byNumber.size === 0) {
+                console.log(`[ManhwaWeb] first chapter raw link="${ch.link}" -> id="${chapterId}"`)
             }
 
             byNumber.set(numStr, {
@@ -122,16 +125,28 @@ class Provider {
     // ------------------------------------------------------------------- pages
 
     async findChapterPages(chapterId: string): Promise<ChapterPage[]> {
-        const data = await this.getJson<MWChapterResponse>(`${this.api}/chapters/see/${encodeURIComponent(chapterId)}`)
-        const images = (data?.chapter?.img ?? []).filter(u => typeof u === "string" && u.length > 0)
+        // Try the id as-is first, then a few variants in case the slug format differs.
+        const candidates = [chapterId]
+        const m = chapterId.match(/^(.*?)-?(\d+(?:\.\d+)?)$/)
+        if (m) {
+            const base = m[1], num = m[2]
+            candidates.push(`${base.replace(/-_/g, "_")}-${num}`)
+            candidates.push(`${base.replace(/-_/g, "-")}-${num}`)
+            candidates.push(`${base.replace(/-?_\d+$/, "")}-${num}`)
+        }
 
-        return images.map((url, index) => ({
-            url,
-            index,
-            headers: {
-                "Referer": `${this.site}/`,
-            },
-        }))
+        for (const id of Array.from(new Set(candidates))) {
+            const data = await this.getJson<MWChapterResponse>(`${this.api}/chapters/see/${encodeURIComponent(id)}`)
+            const images = (data?.chapter?.img ?? []).filter(u => typeof u === "string" && u.length > 0)
+            if (images.length > 0) {
+                return images.map((url, index) => ({
+                    url,
+                    index,
+                    headers: { "Referer": `${this.site}/` },
+                }))
+            }
+        }
+        return []
     }
 
     // ----------------------------------------------------------------- helpers
